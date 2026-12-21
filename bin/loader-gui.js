@@ -231,7 +231,7 @@ ipcMain.on("init", (event, _) => {
 	event.sender.send("proxy running", false);
 	event.sender.send("is admin", global.TeraProxy.IsAdmin);
 	if (gui && gui.window) event.sender.send("window maximized", gui.window.isMaximized(), GuiSize.resizable);
-	event.sender.send("build info", { dev: DevBuild.DEV_BUILD, lockSelfUpdate: DevBuild.LOCK_SELF_UPDATE, version: DevBuild.VERSION, supportUrl: global.TeraProxy.SupportUrl, repository: DevBuild.REPOSITORY });
+	event.sender.send("build info", { dev: DevBuild.DEV_BUILD, canUninstall: !!findUninstaller(), lockSelfUpdate: DevBuild.LOCK_SELF_UPDATE, version: DevBuild.VERSION, supportUrl: global.TeraProxy.SupportUrl, repository: DevBuild.REPOSITORY });
 	event.sender.send("packets status", inspector.status());
 
 	if (DevBuild.LOCK_SELF_UPDATE) {
@@ -338,6 +338,33 @@ ipcMain.on("window maximize", () => {
 	if (!gui || !gui.window || !GuiSize.resizable) return;
 	if (gui.window.isMaximized()) gui.window.unmaximize();
 	else gui.window.maximize();
+});
+
+// Uninstall: start the installer's uninstaller after Toolbox has closed.
+function findUninstaller() {
+	try {
+		const fs = require("fs");
+		const root = path.join(__dirname, "..");
+		const name = fs.readdirSync(root).filter(f => /^unins\d+\.exe$/i.test(f)).sort().pop();
+		return name ? path.join(root, name) : null;
+	} catch (_) {
+		return null;
+	}
+}
+
+ipcMain.on("uninstall toolbox", () => {
+	const uninstaller = findUninstaller();
+	if (!uninstaller) {
+		showError("This copy of Toolbox wasn't installed with the installer, so there's no uninstaller.\n\nClose Toolbox and delete its folder instead.");
+		return;
+	}
+	const { spawn } = require("child_process");
+	// Wait ~3 seconds so Toolbox has fully closed, then start the uninstaller
+	spawn("cmd.exe", ["/d", "/c", `ping -n 4 127.0.0.1 >nul & start "" "${uninstaller}"`], {
+		detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true
+	}).unref();
+	StopProxy();
+	app.exit();
 });
 
 ipcMain.on("window close", () => {

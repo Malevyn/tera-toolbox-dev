@@ -62,3 +62,104 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Worki
 [UninstallDelete]
 ; Electron is downloaded on first start, so the uninstaller doesn't know about it
 Type: filesandordirs; Name: "{app}\node_modules\electron"
+
+[Code]
+// ---------------------------------------------------------------------------
+// Uninstall: close check, "keep my mods?" question, and full folder removal.
+// Self-updates add files the uninstaller never installed, so we clean the
+// whole folder ourselves instead of leaving it behind.
+// ---------------------------------------------------------------------------
+var
+  RemoveUserData: Boolean;
+
+function AppDir(): String;
+begin
+  Result := ExpandConstant('{app}');
+end;
+
+// Toolbox runs as admin, so we can't see or close its processes from here.
+// A folder that holds a running .exe can't be renamed, so try that instead.
+function ToolboxRunning(): Boolean;
+var
+  Probe, Moved: String;
+begin
+  Result := False;
+  Probe := AppDir() + '\node_modules\electron';
+  if DirExists(Probe) then
+  begin
+    Moved := Probe + '.uninstall-check';
+    if RenameFile(Probe, Moved) then
+      RenameFile(Moved, Probe)
+    else
+      Result := True;
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while ToolboxRunning() do
+  begin
+    if UninstallSilent() then
+    begin
+      Result := False;
+      Exit;
+    end;
+    if MsgBox('TERA Toolbox is still running.' + #13#10 + #13#10 +
+              'Close it first (right-click its tray icon and choose Quit), then click Retry.',
+              mbError, MB_RETRYCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+procedure DeleteAppFolder(KeepUserData: Boolean);
+var
+  FindRec: TFindRec;
+  Dir, Name: String;
+begin
+  Dir := AppDir();
+  if not KeepUserData then
+  begin
+    DelTree(Dir, True, True, True);
+    Exit;
+  end;
+
+  if FindFirst(Dir + '\*', FindRec) then
+  begin
+    try
+      repeat
+        Name := FindRec.Name;
+        if (Name <> '.') and (Name <> '..') and
+           (CompareText(Name, 'mods') <> 0) and (CompareText(Name, 'config.json') <> 0) then
+        begin
+          if FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+            DelTree(Dir + '\' + Name, True, True, True)
+          else
+            DeleteFile(Dir + '\' + Name);
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    if UninstallSilent() then
+      RemoveUserData := False
+    else
+      RemoveUserData := MsgBox('Also delete your mods and settings?' + #13#10 + #13#10 +
+                               'Yes: remove everything.' + #13#10 +
+                               'No: keep your mods and settings, so they are still there if you install TERA Toolbox again.',
+                               mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end;
+
+  if CurUninstallStep = usPostUninstall then
+    DeleteAppFolder(not RemoveUserData);
+end;
