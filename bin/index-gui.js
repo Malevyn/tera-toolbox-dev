@@ -2,7 +2,7 @@
 'use strict';
 require('module').wrapper[0] += `'use strict';`;
 
-const DiscordURL = 'https://discord.gg/659YbNY';
+const SupportURL = 'https://discord.gg/CZMYNhXwwS';
 
 const { app } = require('electron');
 const path = require('path');
@@ -102,7 +102,7 @@ async function updateSelf() {
         setSplashScreenInfo(`Server ${serverIndex}`);
     });
     updater.on('check_fail', (serverIndex, e) => {
-        errors.push(`TERA Toolbox was unable to check for updates on server ${serverIndex}!\n${e}`);
+        // errors.push(`TERA Toolbox was unable to check for updates on server ${serverIndex}!\n${e}`);
         console.log(`[update] Update check failed (Server: ${serverIndex}): ${e}`);
 
         setSplashScreenCaption(`Update check failed (server ${serverIndex})!`);
@@ -163,7 +163,6 @@ async function updateSelf() {
         if (relpath.startsWith('node_modules/tera-client-interface/scanner/')) {
             console.log('[update] - Your anti-virus software most likely falsely detected it to be a virus.');
             console.log('[update] - Please whitelist TERA Toolbox in your anti-virus!');
-            console.log(`[update] - For further information, check the #toolbox-faq channel in ${DiscordURL}!`);
         } else if (relpath === 'node_modules/tera-client-interface/tera-client-interface.dll') {
             console.log('[update] - This is most likely caused by an instance of the game that is still running.');
             console.log('[update] - Close all game clients or restart your computer, then try again!');
@@ -218,7 +217,7 @@ function main() {
         // Perform self-update
         updateSelf().then(errors => {
             if (errors && errors.length > 0) {
-                let errmsg = `TERA Toolbox was unable to update itself. Please consult the #toolbox-faq and #help channels in ${DiscordURL} for further information.\n>> MAKE SURE TO READ THE CHANNEL DESCRIPTION FIRST <<\n\nThe full error message is:\n\n------------------------------\n`;
+                let errmsg = `TERA Toolbox was unable to update itself. If the problem persists, ask here ${SupportURL} for help!\n\nThe full error message is:\n\n------------------------------\n`;
                 errmsg += errors.join('\n------------------------------\n');
                 errmsg += '\n------------------------------\n\nThe program will now be terminated.';
 
@@ -239,7 +238,7 @@ function main() {
                         dialogAndQuit({
                             type: 'error',
                             title: 'Electron update error!',
-                            message: `TERA Toolbox was unable to update Electron. Please ask in ${DiscordURL} for help!\n>> MAKE SURE TO READ THE CHANNEL DESCRIPTION FIRST <<\n\nThe full error message is:\n${e}\n\nThe program will now be terminated.`
+                            message: `TERA Toolbox was unable to update Electron. If the problem persists, ask here ${SupportURL} for help!\n\nThe full error message is:\n${e}\n\nThe program will now be terminated.`
                         });
                     });
                 } else {
@@ -250,7 +249,7 @@ function main() {
             dialogAndQuit({
                 type: 'error',
                 title: 'Self-update error!',
-                message: `TERA Toolbox was unable to update itself. Please ask in ${DiscordURL} for help!\n>> MAKE SURE TO READ THE CHANNEL DESCRIPTION FIRST <<\n\nThe full error message is:\n${e}\n\nThe program will now be terminated.`
+                message: `TERA Toolbox was unable to update itself. If the problem persists, ask here ${SupportURL} for help!\n\nThe full error message is:\n${e}\n\nThe program will now be terminated.`
             });
         });
     }
@@ -268,6 +267,10 @@ try {
             branch = config.branch.toLowerCase();
         updatelog = !!config.updatelog;
         noselfupdate = !!config.noselfupdate;
+    }
+    if (require('./devbuild').LOCK_SELF_UPDATE) {
+        // Self-update locked (updater points at a repository we don't control)
+        noselfupdate = true;
     }
 } catch (_) {
     console.warn('[update] WARNING: An error occurred while trying to read the config file! Falling back to default values.');
