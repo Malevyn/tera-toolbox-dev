@@ -1,0 +1,56 @@
+# Puts bin/gui/assets/icon.ico into the four Toolbox .exe files, so Explorer, shortcuts
+# and the taskbar show the same logo. Runs when the icon changes (or by hand), then
+# commits the .exe files and an updated manifest.json back to master.
+name: Update exe icons
+
+on:
+  push:
+    branches: [master]
+    paths: ['bin/gui/assets/icon.ico']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: master-writes
+  cancel-in-progress: false
+
+jobs:
+  icons:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Download rcedit
+        shell: pwsh
+        run: Invoke-WebRequest -Uri https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe -OutFile $env:RUNNER_TEMP\rcedit.exe
+
+      - name: Set icons
+        shell: pwsh
+        run: |
+          foreach ($exe in 'TeraToolbox.exe', 'TeraToolbox_NoAdmin.exe', 'TeraToolboxCLI.exe', 'TeraToolboxCLI_NoAdmin.exe') {
+            & $env:RUNNER_TEMP\rcedit.exe $exe --set-icon bin\gui\assets\icon.ico
+            if ($LASTEXITCODE -ne 0) { throw "rcedit failed on $exe" }
+          }
+
+      - name: Commit if changed
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.exe
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host "Icons already up to date"; exit 0 }
+          git commit -m "Update exe icons"
+          # Rebuild the manifest on top of the newest master, so installed copies update cleanly
+          git pull --rebase origin master
+          if ($LASTEXITCODE -ne 0) { throw "rebase failed" }
+          python build_manifest.py
+          git add manifest.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) { git commit -m "Update manifest.json" }
+          git push origin HEAD:master
+          if ($LASTEXITCODE -ne 0) { throw "push failed" }

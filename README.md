@@ -1,3 +1,5 @@
+<img src="bin/gui/assets/logo-256.png" width="96" alt="">
+
 # TERA Toolbox (Malevyn's build)
 
 A faster, redesigned TERA Toolbox for private servers on patches 92.04 and 100.02 (x64).

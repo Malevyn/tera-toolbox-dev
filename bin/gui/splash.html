@@ -1,19 +1,90 @@
-﻿<html>
-
+﻿<!doctype html>
+<html lang="en">
 <head>
+	<meta charset="utf-8">
 	<title>TERA Toolbox</title>
-	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-	<link rel="stylesheet" href="css/splash.css">
-	<script>window.$ = window.jQuery = require('./js/jquery-3.5.1.slim.min.js');</script>
-	<script src="js/splash.js"></script>
-</head>
+	<style>
+		html, body { margin: 0; height: 100%; overflow: hidden; }
+		body {
+			background: #0E0F11;
+			color: #E7E9EC;
+			font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+			user-select: none;
+			-webkit-app-region: drag;
+		}
+		.frame { position: fixed; inset: 0; border: 1px solid #2A2E34; }
+		.ui { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
 
+		/* ---- the box ---- */
+		.logo { width: 92px; height: 92px; margin-bottom: 22px; overflow: visible; animation: float 3.2s ease-in-out 1.4s infinite; }
+		.logo path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+		.edge { stroke: #B8F35A; stroke-width: 1.5; stroke-dasharray: 1 2; stroke-dashoffset: 1.02; } /* hidden until drawn, no stray cap dot */
+		.outer { animation: draw 0.9s cubic-bezier(.6,.05,.3,1) 0.1s forwards; }
+		.inner { animation: draw 0.5s cubic-bezier(.6,.05,.3,1) 0.75s forwards; }
+		.inner2 { animation: draw 0.35s cubic-bezier(.6,.05,.3,1) 1.0s forwards; }
+		.glow { stroke: #EFFFD2; stroke-width: 1.7; stroke-dasharray: 0.08 0.92; stroke-dashoffset: 0; opacity: 0;
+			filter: drop-shadow(0 0 2px rgba(184, 243, 90, 0.9));
+			animation: appear 0.4s ease 1.3s forwards, run 2.4s linear 1.3s infinite; }
+		.halo { fill: rgba(184, 243, 90, 0.10); opacity: 0; animation: appear 0.8s ease 1.1s forwards; }
+
+		@keyframes draw { to { stroke-dashoffset: 0; } }
+		@keyframes appear { to { opacity: 1; } }
+		@keyframes run { to { stroke-dashoffset: -1; } }
+		@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+		/* ---- text ---- */
+		.name { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em;
+			opacity: 0; transform: translateY(4px); animation: rise 0.5s ease 0.9s forwards; }
+		.badge { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: #0E0F11; background: #B8F35A; border-radius: 4px; padding: 1px 5px; }
+		.bar { position: relative; width: 168px; height: 2px; margin: 18px 0 12px; border-radius: 2px; background: #1F2227; overflow: hidden;
+			opacity: 0; animation: appear 0.4s ease 1.1s forwards; }
+		.bar::after { content: ""; position: absolute; top: 0; left: -40%; width: 40%; height: 100%; border-radius: 2px;
+			background: linear-gradient(90deg, transparent, #B8F35A, transparent); animation: slide 1.4s ease-in-out infinite; }
+		#caption { font-size: 12.5px; color: #9CA1A9; min-height: 18px; opacity: 0; animation: appear 0.4s ease 1.1s forwards; }
+		#info { font-size: 11px; color: #6F757E; min-height: 16px; opacity: 0; animation: appear 0.4s ease 1.1s forwards; max-width: 520px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.version { position: fixed; right: 14px; bottom: 10px; font-size: 11px; color: #4F555D; }
+
+		@keyframes rise { to { opacity: 1; transform: none; } }
+		@keyframes slide { to { left: 100%; } }
+
+		/* Reduced motion: show everything finished, no movement */
+		@media (prefers-reduced-motion: reduce) {
+			.logo, .bar::after, .glow { animation: none; }
+			.edge { stroke-dashoffset: 0; animation: none; }
+			.halo, .name, .bar, #caption, #info { opacity: 1; transform: none; animation: none; }
+			.glow { opacity: 0; }
+			.bar::after { left: 30%; }
+		}
+	</style>
+</head>
 <body>
-	<div class="ui noselect">
-		<img src="assets/tb.gif"></img>
-		<div id="caption">Initializing...</div>
+	<div class="frame"></div>
+	<div class="ui">
+		<svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+			<path class="halo" d="M4 7l8-4 8 4v10l-8 4-8-4z"/>
+			<path class="edge outer" pathLength="1" d="M4 7l8-4 8 4v10l-8 4-8-4z"/>
+			<path class="edge inner" pathLength="1" d="M4 7l8 4 8-4"/>
+			<path class="edge inner2" pathLength="1" d="M12 11v10"/>
+			<path class="glow" pathLength="1" d="M4 7l8-4 8 4v10l-8 4-8-4z"/>
+		</svg>
+		<div class="name">Toolbox <span class="badge" id="badge" hidden>DEV</span></div>
+		<div class="bar" role="progressbar" aria-label="Loading"></div>
+		<div id="caption">Starting…</div>
 		<div id="info"></div>
 	</div>
-</body>
+	<div class="version" id="version"></div>
 
+	<script>
+		const { ipcRenderer } = require("electron");
+		try {
+			const build = require("../devbuild");
+			document.getElementById("version").textContent = `v${build.VERSION}`;
+			document.getElementById("badge").hidden = !build.DEV_BUILD;
+		} catch (_) { /* no build info */ }
+
+		ipcRenderer.on("caption", (_, caption) => { document.getElementById("caption").textContent = caption; });
+		ipcRenderer.on("info", (_, info) => { document.getElementById("info").textContent = info; });
+		document.addEventListener("auxclick", e => { if (e.button === 1) e.preventDefault(); });
+	</script>
+</body>
 </html>

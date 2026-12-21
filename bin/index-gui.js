@@ -26,13 +26,12 @@ function showSplashScreen() {
         const { BrowserWindow } = require('electron');
         SplashScreen = new BrowserWindow({
             title: 'TERA Toolbox',
-            width: 880,
-            height: 500,
-            minWidth: 880,
-            minHeight: 500,
+            width: 743,
+            height: 514,
+            useContentSize: true,
             icon: guiIcon,
             frame: false,
-            backgroundColor: '#292F33',
+            backgroundColor: '#0E0F11',
             resizable: false,
             show: false,
             webPreferences: {
