@@ -10,6 +10,6 @@
 module.exports = {
     DEV_BUILD: true,
     LOCK_SELF_UPDATE: false,
-    VERSION: '1.0.0',
+    VERSION: '1.0.1',
     REPOSITORY: 'Malevyn/tera-toolbox-dev'
 };

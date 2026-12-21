@@ -29,6 +29,29 @@ function forcedirSync(dir) {
     }, initDir);
 }
 
+// A running .exe can't be overwritten on Windows, but it can be renamed.
+// Move it aside, write the new file, and delete the old one on a later start.
+function writeFileReplacingLocked(filepath, data) {
+    try {
+        fs.writeFileSync(filepath, data);
+    } catch (e) {
+        if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code) || !/\.(exe|dll)$/i.test(filepath) || !fs.existsSync(filepath))
+            throw e;
+        fs.renameSync(filepath, `${filepath}.old-${Date.now()}`);
+        fs.writeFileSync(filepath, data);
+    }
+}
+
+function removeOldFiles(dir) {
+    try {
+        for (const name of fs.readdirSync(dir)) {
+            if (/\.(exe|dll)\.old-\d+$/i.test(name)) {
+                try { fs.unlinkSync(path.join(dir, name)); } catch (_) { /* still in use */ }
+            }
+        }
+    } catch (_) { /* ignore */ }
+}
+
 function hash(data) {
     return crypto.createHash('sha256').update(data).digest().toString('hex').toUpperCase();
 }
@@ -66,6 +89,7 @@ class Updater extends EventEmitter {
 
     async check(serverIndex = 0) {
         this.emit('check_start', serverIndex);
+        if (serverIndex === 0) removeOldFiles(this.buildPath(''));
 
         try {
             const manifest = await this.downloadJSON(serverIndex, 'manifest.json');
@@ -154,7 +178,7 @@ class Updater extends EventEmitter {
                                 this.emit('install_start', operation.relpath);
                                 try {
                                     forcedirSync(path.dirname(operation.abspath));
-                                    fs.writeFileSync(operation.abspath, operation.data);
+                                    writeFileReplacingLocked(operation.abspath, operation.data);
                                     this.emit('install_finish', operation.relpath);
                                 } catch (e) {
                                     success = false;
