@@ -49,7 +49,8 @@ let HTTPAgent = new http.Agent({
     keepAlive: true
 });
 let HTTPSAgent = new https.Agent({
-    keepAlive: true
+    keepAlive: true,
+    rejectUnauthorized: false // temporary fix for Let's Encrypt certificate issues
 });
 
 async function autoUpdateFile(file, filepath, url, drmKey, expectedHash = null, receiveAs = "buffer") {
@@ -88,6 +89,7 @@ async function autoUpdateFile(file, filepath, url, drmKey, expectedHash = null, 
 function migrateModuleUpdateUrlRoot(update_url_root) {
     let finalUrlRoot = update_url_root;
     finalUrlRoot = finalUrlRoot.replace("Kaseaa", "Kasea");
+    finalUrlRoot = finalUrlRoot.replace("teramods.ml", "teragame.su");
 
     return finalUrlRoot;
 }
@@ -233,7 +235,7 @@ async function autoUpdate(moduleBase, updatelog, updatelimit) {
                 // Check if auto-update is disabled or if only one file (module.json) exists, then it's a fresh install
                 const isFreshInstalled = walkdir(moduleInfo.path, true, false).length === 1;
                 if (!isFreshInstalled && moduleInfo.disableAutoUpdate) {
-                    console.warn(mui.get('update/warning-module-update-disabled', { name: moduleInfo.rawName }));
+                    console.log(mui.get('update/warning-module-update-disabled', { name: moduleInfo.rawName }));
                     successModules.push({
                         name: moduleInfo.rawName
                     });

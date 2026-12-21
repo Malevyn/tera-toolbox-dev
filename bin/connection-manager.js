@@ -26,6 +26,40 @@ class ConnectionManager {
     constructor(modManager) {
         this.modManager = modManager;
         this.activeConnections = new Set;
+        // Optional listeners (used by the packet inspector)
+        this.onConnectionAdded = null;
+        this.onConnectionRemoved = null;
+        this.onModuleFault = null;     // (moduleName, turnedOff) => void, used by the GUI
+    }
+
+    // A mod threw too many errors in a short time on this connection.
+    // Turn it off for this connection only; it loads again on the next connection.
+    _handleModuleFault(dispatch, name, errorCount) {
+        if (this.modManager.isCoreMod(name)) {
+            console.warn(`warn:[toolbox] WARNING: Core mod ${name} had ${errorCount} errors in 10 seconds. It was left on because other mods need it.`);
+            this._notifyFault(name, false);
+            return false;
+        }
+
+        const mod = this.modManager.get(name);
+        try {
+            if (mod) this.modManager.unloadNetwork(mod, dispatch, false);
+        } finally {
+            dispatch.unhookModule(name);
+        }
+        console.error(`[toolbox] ERROR: ${name} was turned off because it kept crashing (${errorCount} errors in 10 seconds). It will load again the next time you connect.`);
+        this._notifyFault(name, true);
+        return true;
+    }
+
+    _notifyFault(name, turnedOff) {
+        if (!this.onModuleFault) return;
+        try { this.onModuleFault(name, turnedOff); } catch (e) { console.error(e); }
+    }
+
+    _notify(listener, connection) {
+        if (!listener) return;
+        try { listener(connection); } catch (e) { console.error(e); }
     }
 
     destructor() {
@@ -57,8 +91,11 @@ class ConnectionManager {
                 remote = `${socket.remoteAddress}:${socket.remotePort}`;
                 console.log(mui.get('connection-manager/connected', { remote, remoteAddress: srvConn.remoteAddress, remotePort: srvConn.remotePort }));
 
-                this.modManager.loadAllNetwork(connection.dispatch);
+                const dispatch = connection.dispatch;
+                dispatch.onModuleFault = (name, errorCount) => this._handleModuleFault(dispatch, name, errorCount);
+                this.modManager.loadAllNetwork(dispatch);
                 this.activeConnections.add(connection);
+                this._notify(this.onConnectionAdded, connection);
             }
         });
 
@@ -66,14 +103,16 @@ class ConnectionManager {
             this.modManager.unloadAllNetwork(dispatch);
 
             onConnectionError(err);
-            this.activeConnections.delete(connection);
+            if (this.activeConnections.delete(connection))
+                this._notify(this.onConnectionRemoved, connection);
         });
 
         srvConn.on('close', () => {
             this.modManager.unloadAllNetwork(dispatch);
 
             console.log(mui.get('connection-manager/disconnected', { remote }));
-            this.activeConnections.delete(connection);
+            if (this.activeConnections.delete(connection))
+                this._notify(this.onConnectionRemoved, connection);
         });
     }
 }

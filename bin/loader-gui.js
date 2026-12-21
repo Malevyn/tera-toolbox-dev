@@ -3,6 +3,16 @@ const exec = require('child_process').exec;
 const { app, BrowserWindow, powerMonitor, Tray, Menu, ipcMain, shell } = require("electron");
 const DataFolder = path.join(__dirname, "..", "data");
 const ModuleFolder = path.join(__dirname, "..", "mods");
+const DevBuild = require("./devbuild");
+
+// Packet inspector (dev build). Hooks nothing until recording is turned on.
+const PacketInspector = require("./packet-inspector");
+const hookStats = require("tera-network-proxy/lib/connection/hook-stats");
+const faultedMods = new Set();   // mods turned off this session because they kept crashing
+const inspector = new PacketInspector((channel, ...args) => {
+	if (gui && gui.window && !gui.window.isDestroyed())
+		gui.window.webContents.send(channel, ...args);
+});
 
 // MUI
 const mui = require("tera-toolbox-mui").DefaultInstance;
@@ -10,6 +20,17 @@ const mui = require("tera-toolbox-mui").DefaultInstance;
 function InitializeMUI(language) {
 	const { InitializeDefaultInstance } = require("tera-toolbox-mui");
 	InitializeDefaultInstance(language);
+}
+
+// Main window size: same as the original Toolbox. Opens at 743 x 514, can be dragged
+// bigger or maximized (never smaller), and remembers the last size.
+const GuiSize = { width: 743, height: 514, resizable: true };
+
+// Mod settings windows (tera-mod-ui) still use the old theme names
+function ModUITheme(theme) {
+	if (!theme || theme === "dark") return "black";
+	if (theme === "light") return "white";
+	return theme;
 }
 
 // Configuration
@@ -31,7 +52,7 @@ function LoadConfiguration() {
 
 function SaveConfiguration(newConfig) {
 	global.TeraProxy.DevMode = !!newConfig.devmode;
-	global.TeraProxy.GUITheme = newConfig.gui.theme;
+	global.TeraProxy.GUITheme = ModUITheme(newConfig.gui.theme);
 
 	InitializeMUI(newConfig.uilanguage);
 
@@ -57,7 +78,7 @@ function Migration() {
 }
 
 // Installed mod management
-const AvailableModuleListUrl = "https://raw.githubusercontent.com/tera-toolbox/tera-mods/master/modulelist.json";
+const AvailableModuleListUrl = "https://raw.githubusercontent.com/tera-private-toolbox/tera-mods/master/modulelist.json";
 const { listModuleInfos, installModule, uninstallModule, toggleAutoUpdate, toggleLoad } = require("tera-mod-management");
 
 let CachedAvailableModuleList = null;
@@ -95,6 +116,13 @@ function _StartProxy(ModuleFolder, ProxyConfig) {
 		// Start proxy
 		proxy.run();
 		proxyRunning = true;
+		inspector.attach(proxy.connectionManager);
+		faultedMods.clear();
+		proxy.connectionManager.onModuleFault = (name, turnedOff) => {
+			if (turnedOff) faultedMods.add(name);
+			if (gui && gui.window && !gui.window.isDestroyed())
+				gui.window.webContents.send("mod faulted", name, turnedOff);
+		};
 		return true;
 	} catch (_) {
 		console.error(mui.get("loader-gui/error-cannot-start-proxy"));
@@ -114,7 +142,6 @@ async function StartProxy(ModuleFolder, ProxyConfig) {
 		console.warn(mui.get("loader-gui/warning-noupdate-3"));
 		console.warn(mui.get("loader-gui/warning-noupdate-4"));
 		console.warn(mui.get("loader-gui/warning-noupdate-5"));
-		return _StartProxy(ModuleFolder, ProxyConfig);
 	} else {
 		const autoUpdate = require("./update");
 
@@ -122,14 +149,13 @@ async function StartProxy(ModuleFolder, ProxyConfig) {
 			const updateResult = await autoUpdate(ModuleFolder, ProxyConfig.updatelog, true);
 			updateResult.legacy.forEach(mod => console.warn(mui.get("loader-gui/warning-update-mod-not-supported", { "name": mod.name })));
 			updateResult.failed.forEach(mod => console.error(mui.get("loader-gui/error-update-mod-failed", { "name": mod.name })));
-
-			return _StartProxy(ModuleFolder, ProxyConfig);
 		} catch (e) {
 			console.error(mui.get("loader-gui/error-update-failed"));
 			console.error(e);
-			return false;
 		}
 	}
+
+	return _StartProxy(ModuleFolder, ProxyConfig);
 }
 
 async function StopProxy() {
@@ -137,6 +163,7 @@ async function StopProxy() {
 		return false;
 
 	// Stop proxy
+	inspector.detach();
 	proxy.destructor();
 	proxy = null;
 	proxyRunning = false;
@@ -203,8 +230,16 @@ ipcMain.on("init", (event, _) => {
 	event.sender.send("set config", config);
 	event.sender.send("proxy running", false);
 	event.sender.send("is admin", global.TeraProxy.IsAdmin);
+	if (gui && gui.window) event.sender.send("window maximized", gui.window.isMaximized(), GuiSize.resizable);
+	event.sender.send("build info", { dev: DevBuild.DEV_BUILD, lockSelfUpdate: DevBuild.LOCK_SELF_UPDATE, version: DevBuild.VERSION, supportUrl: global.TeraProxy.SupportUrl, repository: DevBuild.REPOSITORY });
+	event.sender.send("packets status", inspector.status());
 
-	if (config.noselfupdate) {
+	if (DevBuild.LOCK_SELF_UPDATE) {
+		if (!global.TeraProxy.DevBuildNoticeShown) {
+			global.TeraProxy.DevBuildNoticeShown = true;
+			console.log("[toolbox] Toolbox self-update is locked in this build. Mods still update.");
+		}
+	} else if (config.noselfupdate) {
 		console.warn(mui.get("loader-gui/warning-noselfupdate-1"));
 		console.warn(mui.get("loader-gui/warning-noselfupdate-2"));
 		console.warn(mui.get("loader-gui/warning-noselfupdate-3"));
@@ -292,6 +327,64 @@ ipcMain.on("open in notepad", (event, str) => {
 	exec(`notepad "${str}"`)
 });
 
+// Window controls (the window has no system frame)
+ipcMain.on("window minimize", () => {
+	if (!gui || !gui.window) return;
+	if (config && config.gui && config.gui.minimizetotray) gui.window.hide();
+	else gui.window.minimize();
+});
+
+ipcMain.on("window maximize", () => {
+	if (!gui || !gui.window || !GuiSize.resizable) return;
+	if (gui.window.isMaximized()) gui.window.unmaximize();
+	else gui.window.maximize();
+});
+
+ipcMain.on("window close", () => {
+	if (gui && gui.window) gui.window.close();
+});
+
+ipcMain.on("open external", (_, url) => {
+	if (typeof url === "string" && /^https?:\/\//i.test(url))
+		shell.openExternal(url);
+});
+
+ipcMain.on("save log", async (event, text) => {
+	const { dialog } = require("electron");
+	const fs = require("fs");
+	try {
+		const result = await dialog.showSaveDialog(gui.window, {
+			title: "Save log",
+			defaultPath: `toolbox-${new Date().toISOString().slice(0, 10)}.log`,
+			filters: [{ name: "Log files", extensions: ["log", "txt"] }]
+		});
+		if (!result.canceled && result.filePath)
+			fs.writeFileSync(result.filePath, text, "utf8");
+	} catch (e) {
+		showError(e.toString());
+	}
+});
+
+// Packet inspector
+ipcMain.on("packets record", (_, on) => inspector.setRecording(on));
+ipcMain.on("packets clear", () => inspector.clear());
+ipcMain.on("packets status", (event) => event.sender.send("packets status", inspector.status()));
+ipcMain.on("packets detail", (event, id) => event.sender.send("packets detail", inspector.detail(id)));
+
+// Per-mod timing (Performance tab). Only measures while turned on.
+let perfTimer = null;
+function sendPerf(target) {
+	try { target.send("perf data", hookStats.snapshot(), [...faultedMods]); } catch (_) { /* window closed */ }
+}
+ipcMain.on("perf measure", (event, on) => {
+	hookStats.setEnabled(on);
+	if (perfTimer) { clearInterval(perfTimer); perfTimer = null; }
+	if (on) perfTimer = setInterval(() => sendPerf(event.sender), 1000);
+	sendPerf(event.sender);
+});
+ipcMain.on("perf reset", (event) => { hookStats.reset(); sendPerf(event.sender); });
+ipcMain.on("perf get", (event) => sendPerf(event.sender));
+
 // GUI
 class TeraProxyGUI {
 	constructor() {
@@ -336,7 +429,7 @@ class TeraProxyGUI {
 				SaveConfiguration(config);
 			}
 
-			global.TeraProxy.GUITheme = config.gui.theme || "black";
+			global.TeraProxy.GUITheme = ModUITheme(config.gui.theme);
 		}
 
 		// Initialize main window
@@ -344,14 +437,18 @@ class TeraProxyGUI {
 		const guiIcon = path.join(guiRoot, "/assets/icon.ico")
 		this.window = new BrowserWindow({
 			title: "TERA Toolbox",
-			width: config?.gui?.width || 743,
-			height: config?.gui?.height || 514,
-			minWidth: 743,
-			minHeight: 514,
+			// Same as the original Toolbox (see GuiSize at the top)
+			width: Math.max(GuiSize.width, (GuiSize.resizable && config?.gui?.width) || GuiSize.width),
+			height: Math.max(GuiSize.height, (GuiSize.resizable && config?.gui?.height) || GuiSize.height),
+			minWidth: GuiSize.width,
+			minHeight: GuiSize.height,
+			useContentSize: true,
 			icon: guiIcon,
 			frame: false,
-			backgroundColor: "#292F33",
-			resizable: true,
+			backgroundColor: "#0E0F11",
+			resizable: GuiSize.resizable,
+			maximizable: GuiSize.resizable,
+			fullscreenable: false,
 			centered: true,
 			show: false,
 			webPreferences: {
@@ -362,20 +459,25 @@ class TeraProxyGUI {
 			}
 		});
 		this.window.loadFile(path.join(guiRoot, "main.html"));
+		this.window.on("focus", () => this.window.webContents.send("window focus", true));
+		this.window.on("blur", () => this.window.webContents.send("window focus", false));
+		this.window.on("maximize", () => this.window.webContents.send("window maximized", true));
+		this.window.on("unmaximize", () => this.window.webContents.send("window maximized", false));
 		//this.window.webContents.openDevTools();
 
 		this.window.once("ready-to-show", () => {
 			this.window.show();
-			if (config?.gui?.maximized) this.window.maximize();
+			if (GuiSize.resizable && config?.gui?.maximized) this.window.maximize();
 		});
 
 		this.window.on("close", () => {
-			config.gui.maximized = this.window.isMaximized();
-			if (!config.gui.maximized)
-			{
-				const size = this.window.getSize();
-				config.gui.width = size[0];
-				config.gui.height = size[1];
+			if (GuiSize.resizable) {
+				config.gui.maximized = this.window.isMaximized();
+				if (!config.gui.maximized) {
+					const size = this.window.getContentSize();
+					config.gui.width = size[0];
+					config.gui.height = size[1];
+				}
 			}
 
 			SaveConfiguration(config);
@@ -403,6 +505,15 @@ class TeraProxyGUI {
 		const nodeConsole = require("console");
 		console = new nodeConsole.Console(process.stdout, process.stderr);
 
+		// console.warn and console.error both write to stderr. Remember which one is
+		// writing, so the log shows warnings as warnings instead of errors.
+		let stderrType = null;
+		const consoleWarn = console.warn.bind(console);
+		console.warn = (...args) => {
+			stderrType = "warn";
+			try { consoleWarn(...args); } finally { stderrType = null; }
+		};
+
 		const old_stdout = process.stdout.write;
 		process.stdout.write = function (msg, ...args) {
 			old_stdout(msg, ...args);
@@ -411,14 +522,15 @@ class TeraProxyGUI {
 		const old_stderr = process.stderr.write;
 		process.stderr.write = function (msg, ...args) {
 			old_stderr(msg, ...args);
-			if(msg.startsWith("warn:"))
+			msg = String(msg);
+			if (msg.startsWith("warn:"))
 				log(msg.replace("warn:", ""), "warn");
-			else 
-				log(msg, "error");
+			else
+				log(msg, stderrType || "error");
 		};
 
 		// Start periodic update check
-		if (!config.noselfupdate) {
+		if (!config.noselfupdate && !DevBuild.LOCK_SELF_UPDATE) {
 			startUpdateCheck((config.branch || "master").toLowerCase(), () => {
 				if (this.window)
 					this.window.webContents.send("update available");
@@ -449,6 +561,9 @@ class TeraProxyGUI {
 	close() {
 		if (this.window !== null) {
 			stopUpdateCheck();
+			inspector.destructor();
+			hookStats.setEnabled(false);
+			if (perfTimer) { clearInterval(perfTimer); perfTimer = null; }
 			StopProxy();
 
 			this.window.close();
