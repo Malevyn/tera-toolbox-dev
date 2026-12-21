@@ -95,9 +95,27 @@ begin
   end;
 end;
 
+// When started from Toolbox's Settings, Toolbox is still closing for a moment.
+// Wait for it quietly before asking the user to close it.
+function WaitForToolboxToClose(Seconds: Integer): Boolean;
+var
+  Tries: Integer;
+begin
+  Result := not ToolboxRunning();
+  Tries := 0;
+  while (not Result) and (Tries < Seconds * 2) do
+  begin
+    Sleep(500);
+    Result := not ToolboxRunning();
+    Tries := Tries + 1;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
+  if WaitForToolboxToClose(8) then
+    Exit;
   while ToolboxRunning() do
   begin
     if UninstallSilent() then

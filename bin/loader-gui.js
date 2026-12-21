@@ -22,9 +22,9 @@ function InitializeMUI(language) {
 	InitializeDefaultInstance(language);
 }
 
-// Main window size: same as the original Toolbox. Opens at 743 x 514, can be dragged
-// bigger or maximized (never smaller), and remembers the last size.
-const GuiSize = { width: 743, height: 514, resizable: true };
+// Main window size: opens at 951 x 524, can be dragged bigger or maximized
+// (never smaller than 743 x 514, like the original Toolbox), and remembers the last size.
+const GuiSize = { width: 951, height: 524, minWidth: 743, minHeight: 514, resizable: true };
 
 // Mod settings windows (tera-mod-ui) still use the old theme names
 function ModUITheme(theme) {
@@ -359,10 +359,14 @@ ipcMain.on("uninstall toolbox", () => {
 		return;
 	}
 	const { spawn } = require("child_process");
-	// Wait ~3 seconds so Toolbox has fully closed, then start the uninstaller
-	spawn("cmd.exe", ["/d", "/c", `ping -n 4 127.0.0.1 >nul & start "" "${uninstaller}"`], {
-		detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true
-	}).unref();
+	// Start the uninstaller on its own (no console window), then close Toolbox.
+	// The uninstaller waits a few seconds for Toolbox to finish closing.
+	try {
+		spawn(uninstaller, [], { cwd: path.dirname(uninstaller), detached: true, stdio: "ignore" }).unref();
+	} catch (e) {
+		showError(`Couldn't start the uninstaller:\n${e}`);
+		return;
+	}
 	StopProxy();
 	app.exit();
 });
@@ -465,10 +469,10 @@ class TeraProxyGUI {
 		this.window = new BrowserWindow({
 			title: "TERA Toolbox",
 			// Same as the original Toolbox (see GuiSize at the top)
-			width: Math.max(GuiSize.width, (GuiSize.resizable && config?.gui?.width) || GuiSize.width),
-			height: Math.max(GuiSize.height, (GuiSize.resizable && config?.gui?.height) || GuiSize.height),
-			minWidth: GuiSize.width,
-			minHeight: GuiSize.height,
+			width: Math.max(GuiSize.minWidth, (GuiSize.resizable && config?.gui?.width) || GuiSize.width),
+			height: Math.max(GuiSize.minHeight, (GuiSize.resizable && config?.gui?.height) || GuiSize.height),
+			minWidth: GuiSize.minWidth,
+			minHeight: GuiSize.minHeight,
 			useContentSize: true,
 			icon: guiIcon,
 			frame: false,
