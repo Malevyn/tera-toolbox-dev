@@ -28,7 +28,7 @@ Toolbox updates itself from this repository, and your mods keep updating as befo
 - `bin/devbuild.js`: build flags (`DEV_BUILD` shows the developer tabs).
 - `build_manifest.py`: regenerates `manifest.json`, which installed copies use to update.
   GitHub Actions runs it automatically on every push to `master`.
-- **New installer release**: push a tag such as `v1.0.1`, or run *Actions → Build installer* on GitHub.
+- **New installer release**: change `VERSION` in `bin/devbuild.js` and push to `master` (or run *Actions → Build installer* on GitHub).
 - See [README-DEV.md](README-DEV.md) for the full list of changes, and [doc/main.md](doc/main.md) for mod development.
 
 ## Credits

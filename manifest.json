@@ -1,7 +1,7 @@
 {
   "files": {
-    "README-DEV.md": "31fd08d75a05a5a4bb96d647779e605d24ded3b452f69121015d03cba36e1b40",
-    "README.md": "83778934be218ed8e799270771e309567af7da9cb7f53db5701857df702ba612",
+    "README-DEV.md": "edde12879c415ff5398518c23dd597809bb6681a05774d98db4c6276b2353c07",
+    "README.md": "b8b5725a1b6df650f7b7c105ffd12bfd37a7260d5a9aa8d0c52f63521695f8a9",
     "TeraToolbox.exe": "01a98bb95954fb7581514468a95ce3c3bd08f3b06f182a567d44b738d1067307",
     "TeraToolboxCLI.exe": "af4dd88ce3913bb595dda072282cac98e65075d576c8e68f3a42270c56ef74eb",
     "TeraToolboxCLI_NoAdmin.exe": "e4e9306f858b1afb4a3a21dacdcb38dc0f33f8ae6dccaaf106f3860fcaca0ac7",
@@ -9,7 +9,7 @@
     "package.json": "0f0944913bb7344c822101112af00eb0110ff8fbae257284644204bb72900621",
     "bin/config.js": "2a69f14b700087c8d699a795d375a4014ed52f2bfa1055fe4b27142daf2f4f0f",
     "bin/connection-manager.js": "a016a8c143c4534f72f557b4d4bc5d40cb91ea437a14a5565ab281a03a2b0507",
-    "bin/devbuild.js": "1e761a96f1e0838500a8f08041c3622d0a00bee67219211d87b4947559d3c559",
+    "bin/devbuild.js": "0c91e0fd59daa0128ca14563e84a93c2358367fee717bf2f98afa1366888c0fd",
     "bin/index-cli.js": "3c4796f75406d86c160d2f78a6b12909e5443f516328538e84e5dfd649e28c49",
     "bin/index-gui.js": "2a0c89a68629771f2fca6ed3387d27287e1237ad182ff1adc6d51ceafc37e8b2",
     "bin/install-electron.js": "17b03f96f54dccb40eaba88b9ab21c14609eac91cb378ff0883b65b0078f105b",

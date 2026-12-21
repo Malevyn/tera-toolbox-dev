@@ -39,7 +39,8 @@ To keep your mods from an older Toolbox, copy its `mods` folder into the new ins
 
 ## Releases
 
-- Push a tag like `v1.0.1` (or run *Actions → Build installer*) to build `TeraToolboxSetup.exe` and publish it.
+- Change `VERSION` in `bin/devbuild.js` and push to master: GitHub builds `TeraToolboxSetup.exe` and publishes it as release `v<VERSION>`.
+  You can also push a tag like `v1.0.1`, or run *Actions → Build installer* by hand.
 - The newest installer is always at
   `https://github.com/Malevyn/tera-toolbox-dev/releases/latest/download/TeraToolboxSetup.exe`.
 
