@@ -20,6 +20,10 @@ SKIP_FILES = {
 
 
 def is_skipped(path):
+    # The .exe launchers stay running while Toolbox is open, so Windows locks them.
+    # They are delivered by the installer instead of by self-update.
+    if path.endswith('.exe') and '/' not in path:
+        return True
     return path in SKIP_FILES or any(path == d or path.startswith(d + '/') for d in SKIP_DIRS)
 
 
