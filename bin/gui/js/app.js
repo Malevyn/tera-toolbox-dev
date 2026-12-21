@@ -215,6 +215,8 @@ ipcRenderer.on("build info", (_, info) => {
 	$("#nav-perf").hidden = !state.build.dev;
 	$("#foot-version").textContent = `Toolbox ${state.build.version || ""}`.trim();
 	$("#hint-selfupdate").hidden = !state.build.lockSelfUpdate;
+	$("#set-version").textContent = state.build.version || "";
+	$("#row-uninstall").hidden = !state.build.canUninstall;
 	if (state.config) renderSettings();
 });
 ipcRenderer.on("error", (_, error) => showModal(String(error)));
@@ -566,6 +568,10 @@ $("#set-modupdate").addEventListener("change", async e => {
 	setTop("noupdate", !e.target.checked);
 });
 $("#set-selfupdate").addEventListener("change", e => setTop("noselfupdate", !e.target.checked));
+$("#btn-uninstall").addEventListener("click", async () => {
+	const ok = await showModal("Uninstall TERA Toolbox?\n\nToolbox will close, then the uninstaller opens. It will ask whether to keep your mods and settings.", { confirm: true, okLabel: "Uninstall" });
+	if (ok) ipcRenderer.send("uninstall toolbox");
+});
 
 ipcRenderer.on("set config", (_, config) => {
 	state.config = config || {};

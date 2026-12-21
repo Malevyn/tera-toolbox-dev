@@ -139,6 +139,8 @@ h1 .muted { font-size: 12px; font-weight: 400; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.primary:hover { filter: brightness(1.06); }
 .btn:disabled { opacity: .5; cursor: default; }
+.btn.danger { color: var(--error); height: 26px; font-size: 11.5px; }
+.btn.danger:hover { border-color: var(--error); }
 .icon-btn { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); display: grid; place-items: center; flex: none; }
 .icon-btn svg { width: 13px; height: 13px; stroke-width: 2; }
 .icon-btn:hover { color: var(--text); border-color: var(--muted); }
